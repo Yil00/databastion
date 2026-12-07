@@ -69,7 +69,7 @@ jobs:
           fi
           echo "version=$tag" >> "$GITHUB_OUTPUT"
           echo "### Previous release (agent N-1): \`$tag\`" >> "$GITHUB_STEP_SUMMARY"
-      - uses: sigstore/cosign-installer@6f9f17788090df1f26f669e9d70d6ae9567deba6 # v4.1.2
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
       # Release files are untrusted data until verified: their own empty directory, read with
       # grep / awk only. The token is read-only (contents: read) and only in this step.
       - name: Download the previous release's checksums and image references
