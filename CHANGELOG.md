@@ -14,7 +14,7 @@ A maintenance release after 0.10.0, mainly for the agent's dependencies. No migr
 
 ### 🐛 Fixes
 - **Agent, PostgreSQL Audit**: the built-in function lists ([ADR-0049](docs/adr/0049-postgresql-statement-text-views-as-reads.md)) follow PostgreSQL 14.25, 15.20, 16.16, 17.12 and 18.7, which add `binary_upgrade_set_next_attribute_versions`. A call of that `pg_upgrade` helper is no longer reported as user code on those versions and later; on older minor versions, which do not have it, a function of that name is still reported (#444, #461).
-- **Agent, MySQL / MariaDB Audit from a JSON audit log**: the agent splits the records itself, because `serde_json` 1.0.157 refuses a record that holds one of its private key names, and a client chooses the names of its connection attributes. No released agent drops such a record (#461).
+- **Agent, MySQL / MariaDB Audit from a JSON audit log**: the agent splits the records itself, because `serde_json` 1.0.157 refuses a record in which an object starts with its private raw-value key, and a client chooses the names of its connection attributes. No released agent drops such a record (#461).
 
 ### 📝 Documentation
 - README: engine and editions tables that fit a narrow window. The Enterprise Edition is marked as planned and not implemented yet (#443, #457).

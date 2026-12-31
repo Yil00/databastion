@@ -328,6 +328,22 @@ mod tests {
         }
     }
 
+    /// A regenerated list must not gain a function silently: see
+    /// [`LATE_FUNCTIONS`].
+    #[test]
+    fn the_number_of_functions_per_major_is_pinned() {
+        for (raw, pinned) in RAW.iter().zip([2634, 2658, 2706, 2731, 2799]) {
+            assert_eq!(
+                lines(raw.functions).count(),
+                pinned,
+                "PostgreSQL {}: the function list changed. For each function added since the \
+                 previous list, add a LATE_FUNCTIONS line with the first server_version_num \
+                 that has it, then update this count",
+                raw.major
+            );
+        }
+    }
+
     /// Review of 0.10.1, M1.
     #[test]
     fn a_function_added_by_a_minor_is_built_in_only_from_it() {

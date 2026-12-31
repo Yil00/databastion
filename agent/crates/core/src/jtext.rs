@@ -164,8 +164,15 @@ pub fn is_null(raw: &(impl RawText + ?Sized)) -> bool {
 /// (`$serde_json::private::RawValue`). Object keys can be chosen by a
 /// database client (MySQL connection attributes), which could then have its
 /// own audit record dropped.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, PartialEq, Eq)]
 pub struct Member<'a>(&'a str);
+
+/// The length only: the text can be a whole SQL statement (I2).
+impl std::fmt::Debug for Member<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "Member({} bytes)", self.0.len())
+    }
+}
 
 impl<'a> Member<'a> {
     /// The raw JSON text of the value.
@@ -342,6 +349,14 @@ mod tests {
         ] {
             assert_eq!(object(bad, &["a"]), Err(Invalid), "{bad}");
         }
+    }
+
+    #[test]
+    fn debug_never_shows_the_text() {
+        let [a] = object(r#"{"a":"SELECT 'FAKE-SECRET'"}"#, &["a"])
+            .unwrap()
+            .unwrap();
+        assert_eq!(format!("{:?}", a.unwrap()), "Member(22 bytes)");
     }
 
     /// Deep nesting costs no stack.
