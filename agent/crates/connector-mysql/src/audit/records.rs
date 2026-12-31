@@ -26,8 +26,7 @@
 use std::fmt;
 use std::time::{Duration, SystemTime};
 
-use databastion_core::jtext;
-use serde_json::value::RawValue;
+use databastion_core::jtext::{self, Member};
 use zeroize::Zeroizing;
 
 /// Longest user, host or database name kept, in bytes (longer: the record
@@ -352,31 +351,31 @@ fn op_of(raw: &str) -> Option<Op> {
 struct Mismatch;
 
 /// A required string field.
-fn req_str(raw: Option<&RawValue>) -> Result<Zeroizing<String>, Mismatch> {
+fn req_str(raw: Option<Member<'_>>) -> Result<Zeroizing<String>, Mismatch> {
     opt_str(raw)?.ok_or(Mismatch)
 }
 
 /// An optional string field (absent or `null`: `None`), unescaped whole
 /// into a zeroizing buffer.
-fn opt_str(raw: Option<&RawValue>) -> Result<Option<Zeroizing<String>>, Mismatch> {
+fn opt_str(raw: Option<Member<'_>>) -> Result<Option<Zeroizing<String>>, Mismatch> {
     let Some(raw) = raw.filter(|r| !jtext::is_null(r)) else {
         return Ok(None);
     };
-    match jtext::string(raw, usize::MAX) {
+    match jtext::string(&raw, usize::MAX) {
         Ok(Some(s)) => Ok(Some(s)),
         Ok(None) | Err(_) => Err(Mismatch),
     }
 }
 
 /// An optional unsigned integer field.
-fn opt_u64(raw: Option<&RawValue>) -> Result<Option<u64>, Mismatch> {
+fn opt_u64(raw: Option<Member<'_>>) -> Result<Option<u64>, Mismatch> {
     let Some(raw) = raw.filter(|r| !jtext::is_null(r)) else {
         return Ok(None);
     };
-    jtext::unsigned(raw).map(Some).ok_or(Mismatch)
+    jtext::unsigned(&raw).map(Some).ok_or(Mismatch)
 }
 
-fn opt_u32(raw: Option<&RawValue>) -> Result<Option<u32>, Mismatch> {
+fn opt_u32(raw: Option<Member<'_>>) -> Result<Option<u32>, Mismatch> {
     opt_u64(raw)?
         .map(|n| u32::try_from(n).map_err(|_| Mismatch))
         .transpose()
@@ -384,9 +383,9 @@ fn opt_u32(raw: Option<&RawValue>) -> Result<Option<u32>, Mismatch> {
 
 /// An optional object field: the raw values of `keys` in it.
 fn opt_obj<'a, const N: usize>(
-    raw: Option<&'a RawValue>,
+    raw: Option<Member<'a>>,
     keys: &[&str; N],
-) -> Result<Option<[Option<&'a RawValue>; N]>, Mismatch> {
+) -> Result<Option<[Option<Member<'a>>; N]>, Mismatch> {
     let Some(raw) = raw.filter(|r| !jtext::is_null(r)) else {
         return Ok(None);
     };
@@ -423,7 +422,7 @@ struct LegacyRecord<'a> {
     record: Option<Zeroizing<String>>,
     timestamp: Zeroizing<String>,
     /// A string or a number.
-    connection_id: Option<&'a RawValue>,
+    connection_id: Option<Member<'a>>,
     status: Option<u32>,
     sqltext: Option<Zeroizing<String>>,
     user: Option<Zeroizing<String>>,
@@ -446,7 +445,7 @@ impl<'a> LegacyRecord<'a> {
         "db",
     ];
 
-    fn read(raw: &'a RawValue) -> Result<Self, Mismatch> {
+    fn read(raw: Member<'a>) -> Result<Self, Mismatch> {
         let [
             name,
             record,
@@ -515,7 +514,7 @@ struct TableAccess {
 impl FilterRecord {
     /// Every field the layout declares is type-checked, used or not (as
     /// the typed deserialization this replaces did).
-    fn read(f: [Option<&RawValue>; LINE_KEYS.len()]) -> Result<Self, Mismatch> {
+    fn read(f: [Option<Member<'_>>; LINE_KEYS.len()]) -> Result<Self, Mismatch> {
         let [
             _,
             timestamp,
@@ -584,7 +583,7 @@ impl FilterRecord {
 /// Parses one JSON record of either layout.
 ///
 /// No unzeroized copy of a string (ROADMAP phase 8 follow-up, review of
-/// #168 M2): the record is read as `serde_json` raw values borrowed from
+/// #168 M2): the record is read as raw JSON values ([`Member`]) borrowed from
 /// `record` (the caller's zeroizing buffer), and the kept strings,
 /// statement text included, are unescaped by [`jtext`] into zeroizing
 /// buffers allocated once. `serde_json` never unescapes a string into its
@@ -659,8 +658,8 @@ fn parse_legacy(r: LegacyRecord<'_>) -> Option<FileRecord> {
     // A string or a number, as a `serde_json::Value` was read before.
     let id = r.connection_id?;
     let connection = match id.get().as_bytes().first() {
-        Some(b'"') => jtext::string(id, usize::MAX).ok()??.parse().ok()?,
-        Some(b'-' | b'0'..=b'9') => jtext::unsigned(id)?,
+        Some(b'"') => jtext::string(&id, usize::MAX).ok()??.parse().ok()?,
+        Some(b'-' | b'0'..=b'9') => jtext::unsigned(&id)?,
         _ => return None,
     };
     let status = r.status.unwrap_or(0);
@@ -965,6 +964,30 @@ mod tests {
             b"{}",
         ] {
             assert_eq!(json_server_start(other), None, "{}", String::from_utf8_lossy(other));
+        }
+    }
+
+    /// Review of 0.10.1, M2: `serde_json` 1.0.157 refuses to take as a raw
+    /// value a text in which an object starts with its own private key.
+    /// Connection attribute names are chosen by the client: none may get
+    /// its connection record, a refused login included, dropped.
+    #[test]
+    fn a_connection_attribute_name_never_drops_the_record() {
+        for (status, op) in [(0, Op::Connect), (1045, Op::FailedConnect)] {
+            for key in [
+                "$serde_json::private::RawValue",
+                "$serde_json::private::Number",
+            ] {
+                let line = format!(
+                    r#"{{"timestamp": "2026-09-29 10:06:12", "class": "connection", "event": "connect", "connection_id": 22,
+                      "login": {{"user": "root", "ip": "10.1.2.3"}},
+                      "connection_data": {{"status": {status}, "db": "crm",
+                        "connection_attributes": {{"{key}": "x", "program_name": "mysqldump"}}}}}}"#
+                );
+                let r = parse_json(line.as_bytes()).expect("the record is kept");
+                assert_eq!((r.op, r.status, r.user.as_str()), (op, status, "root"));
+                assert_eq!(r.program.as_deref(), Some("mysqldump"));
+            }
         }
     }
 

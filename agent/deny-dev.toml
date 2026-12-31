@@ -18,6 +18,7 @@ exclude-dev = false
 # protocol-codegen (developer tool and drift test, never linked into the agent).
 ignore = [
     { id = "RUSTSEC-2024-0449", reason = "unsafe-libyaml via serde_yaml_ng: agent.yaml (ADR-0046 decision 5), CAS differential oracle and protocol-codegen (test / build tooling)" },
+    { id = "RUSTSEC-2026-0543", reason = "chrono is unmaintained, not vulnerable; same decision and scope as agent/deny.toml" },
 ]
 
 [licenses]

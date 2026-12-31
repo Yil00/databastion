@@ -19,6 +19,8 @@ on:
     paths:
       - agent/Cargo.lock
       - agent/fuzz/Cargo.lock
+      - agent/deny.toml
+      - agent/deny-dev.toml
       - console/pnpm-lock.yaml
       - package-lock.json
       - shared/protocol/package-lock.json
@@ -28,6 +30,8 @@ on:
     paths:
       - agent/Cargo.lock
       - agent/fuzz/Cargo.lock
+      - agent/deny.toml
+      - agent/deny-dev.toml
       - console/pnpm-lock.yaml
       - package-lock.json
       - shared/protocol/package-lock.json
