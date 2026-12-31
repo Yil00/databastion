@@ -17,8 +17,7 @@
 </p>
 
 <p align="center">
-  <b>Latest release: <a href="https://github.com/Yil00/databastion/releases/latest">v0.10.0</a></b> (2026-11-08): SQLite and Firebird join the supported engines.<br>
-  <a href="https://github.com/Yil00/databastion/releases/latest">Release notes and signed artifacts</a> · <a href="CHANGELOG.md">All releases</a> · <a href="docs/ROADMAP.md">Roadmap</a>
+  <a href="https://github.com/Yil00/databastion/releases/latest"><b>Latest release</b></a> · <a href="CHANGELOG.md">Changelog</a> · <a href="docs/10-user-guide.md">User guide</a> · <a href="docs/ROADMAP.md">Roadmap</a>
 </p>
 
 > [!WARNING]

@@ -7,6 +7,22 @@ The project follows [semantic versioning](https://semver.org/).
 
 ## Unreleased
 
+A maintenance release after 0.10.0, mainly for the agent's dependencies. No migration, protocol, configuration or grant change. Upgrade the agents; the console has no functional change and carries the same version number. A 0.10.x console accepts this agent.
+
+### 🔒 Security
+- **Agent: `serde_json` 1.0.157** (RUSTSEC-2026-0650: a crafted JSON text could overflow the stack and stop the process; RUSTSEC-2026-0649 and RUSTSEC-2026-0659) **and `url` 2.5.9** (RUSTSEC-2026-0592: stack overflow on nested `blob:` URLs) (#458). Every agent up to 0.10.0 ships an affected version. We know of no way for a database client to reach them: the agent parses JSON into free-form values only from its console's job lists and from two status fields that the MongoDB server writes itself, uses no map with boolean keys, and never asks for the origin of a `blob:` URL.
+
+### 🐛 Fixes
+- **Agent, PostgreSQL Audit**: the built-in function lists ([ADR-0049](docs/adr/0049-postgresql-statement-text-views-as-reads.md)) follow PostgreSQL 14.25, 15.20, 16.16, 17.12 and 18.7, which add `binary_upgrade_set_next_attribute_versions`. A call of that `pg_upgrade` helper, reserved to superusers, is no longer reported as user code (#444).
+
+### 📝 Documentation
+- README: engine and editions tables that fit a narrow window. The Enterprise Edition is marked as planned and not implemented yet (#443, #457).
+- [ADR-0039](docs/adr/0039-engine-scope-expansion.md) is accepted in full (#445).
+
+### ⚠️ Known limitations
+- The known limitations of [0.10.0](https://github.com/Yil00/databastion/releases/tag/0.10.0) still apply. The manual check of the SQLite reader on Debian 12's own kernel is still deferred.
+- `chrono`, used by the agent for dates, is reported as unmaintained (RUSTSEC-2026-0543). It is not a vulnerability; every version is concerned, so no update fixes it.
+
 ## [0.10.0](https://github.com/Yil00/databastion/compare/0.9.0...0.10.0) (2026-11-08)
 
 The minor release after 0.9.0, which completes phase 10: the console and the agent. Two engines are added: SQLite database files get Discovery, read by a sandboxed reader process ([ADR-0059](docs/adr/0059-sqlite-connector.md)), and Firebird 4.0 and 5.0 get Discovery and an Audit read from the server's system audit trace log, Partial at best ([ADR-0060](docs/adr/0060-firebird-connector.md)). The agent now refuses end-of-life PostgreSQL and MariaDB servers, the core log tailer no longer loses the records read just before a log rotation whose new file cannot be opened, or before a read error, on any log-file Audit source, and building the agent needs Rust 1.89. A 0.10 console accepts 0.10 and 0.9 agents ([RELEASE.md](RELEASE.md#compatibility)).
