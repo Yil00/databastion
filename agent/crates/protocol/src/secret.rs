@@ -80,6 +80,8 @@ macro_rules! credential {
             }
         }
 
+        // Kept as `TryFrom`, next to the type's other conversions (clippy 1.101).
+        #[allow(unknown_lints, clippy::try_from_instead_of_from_str)]
         impl TryFrom<&str> for $name {
             type Error = InvalidCredential;
             fn try_from(value: &str) -> Result<Self, Self::Error> {

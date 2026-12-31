@@ -13,6 +13,9 @@ import { agentRequest, enroll, uuidv7 } from "@/test/helpers";
 import { boundedWholeTargetCache, loadDatabaseBounds, loadObjectHits, prefilterNames } from "./event-engine";
 import { drainPolicyWork } from "./incidents";
 
+/** Yesterday, not a fixed date: events older than the retention (90 days) are refused. */
+const EVENTS_AT = Date.now() - 24 * 3600_000;
+
 /**
  * Security review L1 of the N1 change: under a `C` / `POSIX` character type, PostgreSQL `lower`
  * folds ASCII only, so the sensitivity lookup drops its name pre-filter when a name holds another
@@ -73,7 +76,7 @@ describe.skipIf(!hasDb)("sensitivity on a console database with the C character 
 
     const event = (object: string, i: number) => ({
       target_id: "pg-prod-1",
-      ts: new Date(Date.parse("2026-09-27T10:05:00Z") + i * 1000).toISOString(),
+      ts: new Date(EVENTS_AT + i * 1000).toISOString(),
       principal: { db_user: "backup" },
       action: "read",
       objects: [{ database: "crm", schema: "public", object }],
@@ -150,7 +153,7 @@ describe.skipIf(!hasDb)("sensitivity on a console database with the C character 
     expect((await handleFindings(agentRequest("POST", "/findings", { auth, body }))).status).toBe(202);
     const event = {
       target_id: "pg-prod-1",
-      ts: "2026-09-27T11:05:00.000Z",
+      ts: new Date(EVENTS_AT).toISOString(),
       principal: { db_user: "backup" },
       action: "read",
       objects: [{ database: "crm", schema: "public", object: "kunden" }],
