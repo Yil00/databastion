@@ -5,9 +5,13 @@
 //! (`pg_proc` of `pg_catalog`, and of `information_schema` qualified),
 //! operator symbols (`pg_operator` of `pg_catalog`), type names (`pg_type`
 //! of `pg_catalog`, and of `information_schema` qualified) and keywords
-//! with their category (`pg_get_keywords()`). Each list is exact for every
-//! minor version of its major (ADR-0049 re-review N5; the drift test of
-//! `it.rs` compares them with the server's catalogs both ways).
+//! with their category (`pg_get_keywords()`). Each list is exact for the
+//! minor version in its header (ADR-0049 re-review N5; the drift test of
+//! `it_user_code.rs` compares them with the server's catalogs both ways).
+//! A minor version can add a function: [`LATE_FUNCTIONS`] says since which
+//! one, and an older server gets the lists without it. Otherwise a user
+//! function of that name would pass for built in there: the collision probe
+//! only looks for names that the server's own `pg_catalog` has.
 //!
 //! A server older than the oldest list has no list: the caller treats
 //! every unqualified name as not built in. A server newer than the newest
@@ -206,12 +210,32 @@ static LISTS: [OnceLock<Builtins>; 5] = [
     OnceLock::new(),
 ];
 
+/// Functions a minor version added: the first `server_version_num` that has
+/// them, per major from [`OLDEST_MAJOR`]. Add a line whenever a regenerated
+/// list gains a function within a major.
+const LATE_FUNCTIONS: [(&str, [u32; 5]); 1] = [(
+    "binary_upgrade_set_next_attribute_versions",
+    [140_025, 150_020, 160_016, 170_012, 180_007],
+)];
+
+/// The lists without any [`LATE_FUNCTIONS`]: for a server that lacks one of
+/// them, or whose minor version is not known. A late name it does have is
+/// then reported (fail closed).
+static LISTS_WITHOUT_LATE: [OnceLock<Builtins>; 5] = [
+    OnceLock::new(),
+    OnceLock::new(),
+    OnceLock::new(),
+    OnceLock::new(),
+    OnceLock::new(),
+];
+
 /// Set once a server newer than the newest list was seen.
 static NEWER_WARNED: AtomicBool = AtomicBool::new(false);
 
 /// The lists for a server (`server_version_num`): `None` below
 /// [`OLDEST_MAJOR`]; the newest lists above [`NEWEST_MAJOR`], with a
-/// warning logged once.
+/// warning logged once. Without the [`LATE_FUNCTIONS`] on a server that
+/// does not have them all.
 pub(crate) fn for_server(server_version_num: u32) -> Option<&'static Builtins> {
     let major = server_version_num / 10_000;
     if major < OLDEST_MAJOR {
@@ -228,7 +252,21 @@ pub(crate) fn for_server(server_version_num: u32) -> Option<&'static Builtins> {
     }
     let k = usize::try_from(major.min(NEWEST_MAJOR) - OLDEST_MAJOR).ok()?;
     let raw = RAW.get(k)?;
-    Some(LISTS.get(k)?.get_or_init(|| Builtins::parse(raw)))
+    // A newer major may have branched before the function was added.
+    let has_late = major <= NEWEST_MAJOR
+        && LATE_FUNCTIONS
+            .iter()
+            .all(|(_, since)| since.get(k).is_some_and(|v| server_version_num >= *v));
+    if has_late {
+        return Some(LISTS.get(k)?.get_or_init(|| Builtins::parse(raw)));
+    }
+    Some(LISTS_WITHOUT_LATE.get(k)?.get_or_init(|| {
+        let mut lists = Builtins::parse(raw);
+        lists
+            .functions
+            .retain(|f| !LATE_FUNCTIONS.iter().any(|(late, _)| late == f));
+        lists
+    }))
 }
 
 /// The lines of one list file of `major` (`functions`, `operators`,
@@ -287,6 +325,45 @@ mod tests {
                     raw.major
                 );
             }
+        }
+    }
+
+    /// A regenerated list must not gain a function silently: see
+    /// [`LATE_FUNCTIONS`].
+    #[test]
+    fn the_number_of_functions_per_major_is_pinned() {
+        for (raw, pinned) in RAW.iter().zip([2634, 2658, 2706, 2731, 2799]) {
+            assert_eq!(
+                lines(raw.functions).count(),
+                pinned,
+                "PostgreSQL {}: the function list changed. For each function added since the \
+                 previous list, add a LATE_FUNCTIONS line with the first server_version_num \
+                 that has it, then update this count",
+                raw.major
+            );
+        }
+    }
+
+    /// Review of 0.10.1, M1.
+    #[test]
+    fn a_function_added_by_a_minor_is_built_in_only_from_it() {
+        for (name, since) in LATE_FUNCTIONS {
+            for (raw, first) in RAW.iter().zip(since) {
+                assert_eq!(first / 10_000, raw.major);
+                assert!(lines(raw.functions).any(|l| l == name), "{name}");
+                assert!(for_server(first).unwrap().function(name));
+                assert!(!for_server(first - 1).unwrap().function(name));
+                assert!(!for_server(raw.major * 10_000).unwrap().function(name));
+                // Nothing else differs.
+                let (with, without) = (for_server(first), for_server(first - 1));
+                assert_eq!(
+                    with.unwrap().functions.len(),
+                    without.unwrap().functions.len() + LATE_FUNCTIONS.len()
+                );
+                assert!(without.unwrap().function("length"));
+            }
+            assert!(!for_server(190_000).unwrap().function(name));
+            assert!(!all_majors(&|l| l.function(name)));
         }
     }
 

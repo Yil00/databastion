@@ -7,6 +7,23 @@ The project follows [semantic versioning](https://semver.org/).
 
 ## Unreleased
 
+A maintenance release after 0.10.0, mainly for the agent's dependencies. No migration, protocol, configuration or grant change. Upgrade the agents; the console has no functional change and carries the same version number. A 0.10.x console accepts this agent.
+
+### 🔒 Security
+- **Agent: `serde_json` 1.0.157** (RUSTSEC-2026-0650: a crafted JSON text could overflow the stack and stop the process; RUSTSEC-2026-0649 and RUSTSEC-2026-0659) **and `url` 2.5.9** (RUSTSEC-2026-0592: stack overflow on nested `blob:` URLs) (#458). Every agent up to 0.10.0 ships an affected version. We know of no way for a database client to reach them: the agent parses JSON into free-form values only from its console's job lists and from two status fields that the MongoDB server writes itself, reads no raw JSON value from an already parsed map, uses no map with boolean keys, and never asks for the origin of a `blob:` URL. The job lists come from the console over authenticated TLS: someone in control of the console could have used RUSTSEC-2026-0650 to stop its agents.
+
+### 🐛 Fixes
+- **Agent, PostgreSQL Audit**: the built-in function lists ([ADR-0049](docs/adr/0049-postgresql-statement-text-views-as-reads.md)) follow PostgreSQL 14.25, 15.20, 16.16, 17.12 and 18.7, which add `binary_upgrade_set_next_attribute_versions`. A call of that `pg_upgrade` helper is no longer reported as user code on those versions and later; on older minor versions, which do not have it, a function of that name is still reported (#444, #461).
+- **Agent, MySQL / MariaDB Audit from a JSON audit log**: the agent splits the records itself, because `serde_json` 1.0.157 refuses a record in which an object starts with its private raw-value key, and a client chooses the names of its connection attributes. No released agent drops such a record (#461).
+
+### 📝 Documentation
+- README: engine and editions tables that fit a narrow window. The Enterprise Edition is marked as planned and not implemented yet (#443, #457).
+- [ADR-0039](docs/adr/0039-engine-scope-expansion.md) is accepted in full (#445).
+
+### ⚠️ Known limitations
+- The known limitations of [0.10.0](https://github.com/Yil00/databastion/releases/tag/0.10.0) still apply. The manual check of the SQLite reader on Debian 12's own kernel is still deferred.
+- `chrono`, used by the agent for dates, is reported as unmaintained (RUSTSEC-2026-0543). It is not a vulnerability; every version is concerned, so no update fixes it, and its replacement is planned.
+
 ## [0.10.0](https://github.com/Yil00/databastion/compare/0.9.0...0.10.0) (2026-11-08)
 
 The minor release after 0.9.0, which completes phase 10: the console and the agent. Two engines are added: SQLite database files get Discovery, read by a sandboxed reader process ([ADR-0059](docs/adr/0059-sqlite-connector.md)), and Firebird 4.0 and 5.0 get Discovery and an Audit read from the server's system audit trace log, Partial at best ([ADR-0060](docs/adr/0060-firebird-connector.md)). The agent now refuses end-of-life PostgreSQL and MariaDB servers, the core log tailer no longer loses the records read just before a log rotation whose new file cannot be opened, or before a read error, on any log-file Audit source, and building the agent needs Rust 1.89. A 0.10 console accepts 0.10 and 0.9 agents ([RELEASE.md](RELEASE.md#compatibility)).
@@ -169,7 +186,7 @@ From 0.9.x, upgrade the console first, then the agents, as for every release. Th
 - **Columns whose expression names an unlisted function**: a `DEFAULT` or `STORED` generated column whose expression names a function outside the reader's closed list of 33 built-ins (a UUID default with `randomblob`, `random`, `quote`…) is not sampled, counted in `coverage.computed_columns_not_sampled`; the table's other columns are sampled.
 - **Rollback journal in `DELETE` mode**: the application deletes and recreates its `-journal` at every commit, so a reader started before a commit loses its unit: 3 to 6 of 9 tables were counted `skipped_error` per scan in the load run, shown as "partial coverage". For full coverage of a file written often, use WAL, or the `TRUNCATE` or `PERSIST` journal modes.
 - **`SQLITE_BUSY` under `sqlite.rollback_mode: read`**: a writer without a busy timeout sees some commits fail while a scan reads under shared locks (43 of 11 513 in the release-head load run; none with a 5 s busy timeout, none in WAL mode). This is why rollback-mode files are not read by default: before setting `read`, make sure the application sets a busy timeout.
-- **Kernels**: the reader is tested in CI on Ubuntu's kernel (amd64 and arm64) and under the shipped systemd unit on Debian 12 and Ubuntu 24.04 containers; Debian 12's own kernel (6.1, Landlock ABI 2) is checked by hand, not in CI ([e2e/README.md](e2e/README.md#sqlite-reader-under-the-systemd-unit)).
+- **Kernels**: the reader is tested in CI on Ubuntu's kernel (amd64 and arm64) and under the shipped systemd unit on Debian 12 and Ubuntu 24.04 containers; Debian 12's own kernel (6.1, Landlock ABI 2) is not tested in CI, and its manual check ([e2e/README.md](e2e/README.md#sqlite-reader-under-the-systemd-unit)) was deferred for 0.10.0 (correction of 2026-11-21: these notes first said it was checked by hand).
 
 **Firebird** ([docs/08](docs/08-engine-capabilities.md#firebird-audit))
 - **Untraced readers**: the database owner, `RDB$ADMIN` and the holders of a utility system privilege (`USE_GBAK_UTILITY`, `USE_GFIX_UTILITY`, `USE_GSTAT_UTILITY` and the like) can read within their object rights with no trace record, so with no event. Grant these privileges only to accounts trusted to read without audit.
