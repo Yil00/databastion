@@ -2,7 +2,7 @@
 
 DataBastion follows an **open-core** model, like Kestra ([ADR-0005](adr/0005-open-core-license.md)).
 
-> **Status**: only the Community Edition exists today. There is no commercial version yet: the Enterprise Edition below is the planned scope, which may change.
+> **Status**: only the Community Edition exists today. The commercial Enterprise Edition is **not implemented yet**: its list below is the planned scope, which may change.
 
 ```
 ┌──────────────────────────────────────────────────────────┐
@@ -21,7 +21,7 @@ DataBastion follows an **open-core** model, like Kestra ([ADR-0005](adr/0005-ope
                              +
 ┌──────────────────────────────────────────────────────────┐
 │     DataBastion Enterprise Edition — commercial license  │
-│       (planned, not available yet; private repository)   │
+│       (planned, not implemented yet; private repository) │
 │  • Multi-tenancy, fine-grained RBAC (per target / team)  │
 │  • SAML, SCIM                                            │
 │  • Advanced Prevention mode (proxy, blocking)            │
