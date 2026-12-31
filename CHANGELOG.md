@@ -21,7 +21,7 @@ A maintenance release after 0.10.0, mainly for the agent's dependencies. No migr
 
 ### ⚠️ Known limitations
 - The known limitations of [0.10.0](https://github.com/Yil00/databastion/releases/tag/0.10.0) still apply. The manual check of the SQLite reader on Debian 12's own kernel is still deferred.
-- `chrono`, used by the agent for dates, is reported as unmaintained (RUSTSEC-2026-0543). It is not a vulnerability; every version is concerned, so no update fixes it.
+- `chrono`, used by the agent for dates, is reported as unmaintained (RUSTSEC-2026-0543). It is not a vulnerability; every version is concerned, so no update fixes it, and its replacement is planned.
 
 ## [0.10.0](https://github.com/Yil00/databastion/compare/0.9.0...0.10.0) (2026-11-08)
 
