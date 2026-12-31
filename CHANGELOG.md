@@ -7,6 +7,8 @@ The project follows [semantic versioning](https://semver.org/).
 
 ## Unreleased
 
+## [0.10.1](https://github.com/Yil00/databastion/compare/0.10.0...0.10.1) (2026-12-31)
+
 A maintenance release after 0.10.0, mainly for the agent's dependencies. No migration, protocol, configuration or grant change. Upgrade the agents; the console has no functional change and carries the same version number. A 0.10.x console accepts this agent.
 
 ### 🔒 Security
