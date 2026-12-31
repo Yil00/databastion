@@ -17,8 +17,7 @@
 </p>
 
 <p align="center">
-  <b>Latest release: <a href="https://github.com/Yil00/databastion/releases/latest">v0.10.0</a></b> (2026-11-08): SQLite and Firebird join the supported engines.<br>
-  <a href="https://github.com/Yil00/databastion/releases/latest">Release notes and signed artifacts</a> · <a href="CHANGELOG.md">All releases</a> · <a href="docs/ROADMAP.md">Roadmap</a>
+  <a href="https://github.com/Yil00/databastion/releases/latest"><b>Latest release</b></a> · <a href="CHANGELOG.md">Changelog</a> · <a href="docs/10-user-guide.md">User guide</a> · <a href="docs/ROADMAP.md">Roadmap</a>
 </p>
 
 > [!WARNING]
@@ -32,38 +31,39 @@ DataBastion sits **as close to the data as possible**:
 - **Audit**: uses the engines' native logs to detect abnormal access and exports, weighted by the sensitivity of the data involved.
 
 ## Supported databases
-Every engine gets **Discovery** (where the sensitive data is). **Audit** (who reads it) depends on what the engine logs natively: DataBastion never claims more than the engine provides, and each target reports its actual level in the console.
+**Discovery** finds where the sensitive data is. **Audit** shows who reads it, as far as the engine logs it: DataBastion never claims more than that.
 
-**Audit levels:** 🟢 Full · 🔵 Partial · 🟡 Limited · ⚪ None ([what each level means](docs/08-engine-capabilities.md#audit-levels))
+| Engine | Discovery | Audit (best level) | Tested versions |
+|:--|:-:|:--|:--|
+| [**PostgreSQL**](docs/08-engine-capabilities.md#postgresql-audit) | ✅ | 🟢 Full | 14 – 18 |
+| [**MySQL Community**](docs/08-engine-capabilities.md#mysql--mariadb-audit) | ✅ | 🔵 Partial | 8.0, 8.4, 9.7 |
+| [**Percona Server for MySQL**](docs/08-engine-capabilities.md#mysql--mariadb-audit) | ✅ | 🔵 Partial | 8.4 |
+| [**MariaDB**](docs/08-engine-capabilities.md#mysql--mariadb-audit) | ✅ | 🔵 Partial | 10.11, 11.4, 11.8 |
+| [**MongoDB Community**](docs/08-engine-capabilities.md#mongodb-audit) | ✅ | 🟡 Limited | 6.0, 7.0, 8.0 |
+| [**MongoDB Enterprise, Percona**](docs/08-engine-capabilities.md#mongodb-audit) | ✅ | 🔵 Partial | Percona 8.0 |
+| [**OpenLDAP**](docs/08-engine-capabilities.md#openldap-audit) | ✅ | 🟢 Full | 2.5 |
+| [**Apereo CAS**](docs/08-engine-capabilities.md#apereo-cas) | ✅ | 🔵 Partial | 8.0 |
+| [**Redis**](docs/08-engine-capabilities.md#redis--valkey-discovery) | ✅ | 🟡 Limited | 6.2 – 8.10 |
+| [**Valkey**](docs/08-engine-capabilities.md#redis--valkey-discovery) | ✅ | 🟡 Limited | 7.2 – 9.1 |
+| [**Microsoft SQL Server**](docs/08-engine-capabilities.md#microsoft-sql-server-discovery) | ✅ ¹ | 🔵 Partial | 2019, 2022, 2025 |
+| [**SQLite**](docs/08-engine-capabilities.md#sqlite-discovery) | ✅ ² | ⚪ None | 3.40 – 3.54 |
+| [**Firebird**](docs/08-engine-capabilities.md#firebird-discovery) | ✅ | 🔵 Partial | 4.0, 5.0 |
 
-| Engine | Discovery | Audit, best level | Audit source | Tested versions | Details |
-|:-------|:---------:|:------------------|:-------------|:----------------|:-------:|
-| **PostgreSQL** | ✅ | 🟢 Full | pgaudit log; `pg_stat_statements` (🟡 Limited) | 14 – 18 | [docs](docs/08-engine-capabilities.md#postgresql-audit) |
-| **MySQL** Community | ✅ | 🔵 Partial | `performance_schema` | 8.0, 8.4, 9.7 | [docs](docs/08-engine-capabilities.md#mysql--mariadb-audit) |
-| **Percona Server for MySQL** | ✅ | 🔵 Partial | `audit_log` JSON log | 8.4 | [docs](docs/08-engine-capabilities.md#mysql--mariadb-audit) |
-| **MariaDB** | ✅ | 🔵 Partial | `server_audit` log, `performance_schema` | 10.11, 11.4, 11.8 | [docs](docs/08-engine-capabilities.md#mysql--mariadb-audit) |
-| **MongoDB** Community | ✅ | 🟡 Limited | Server log, profiler (slow operations) | 6.0, 7.0, 8.0 | [docs](docs/08-engine-capabilities.md#mongodb-audit) |
-| **MongoDB** Enterprise, **Percona Server for MongoDB** | ✅ | 🔵 Partial | `auditLog` JSON file | Percona 8.0 | [docs](docs/08-engine-capabilities.md#mongodb-audit) |
-| **OpenLDAP** | ✅ | 🟢 Full | `slapo-accesslog` | 2.5 | [docs](docs/08-engine-capabilities.md#openldap-audit) |
-| **Apereo CAS** <sup>0.4</sup> | ✅ | 🔵 Partial | JSON audit log | 8.0 | [docs](docs/08-engine-capabilities.md#apereo-cas) |
-| **Redis**, **Valkey** <sup>0.8</sup> | ✅ | 🟡 Limited | `SLOWLOG`, `COMMANDLOG`, `ACL LOG` | Redis 6.2 – 8.10, Valkey 7.2 – 9.1 | [docs](docs/08-engine-capabilities.md#redis--valkey-discovery) |
-| **Microsoft SQL Server** <sup>0.8</sup> | ✅ ¹ | 🔵 Partial | SQL Server Audit, Extended Events | 2019, 2022, 2025 | [docs](docs/08-engine-capabilities.md#microsoft-sql-server-discovery) |
-| **SQLite** <sup>0.10</sup> | ✅ ² | ⚪ None | none (no access log) | 3.40 – 3.54 files | [docs](docs/08-engine-capabilities.md#sqlite-discovery) |
-| **Firebird** <sup>0.10</sup> | ✅ | 🔵 Partial | System audit trace log | 4.0, 5.0 | [docs](docs/08-engine-capabilities.md#firebird-discovery) |
+🟢 every access, with user, object and volume · 🔵 some information missing · 🟡 slow accesses or statistics only · ⚪ Discovery only
 
-<sup>0.x</sup> release that added the engine. ¹ Only with the row-level security opt-in (`rls_visibility: view_definition`). ² Declared database files only, read by a sandboxed reader process.
+¹ With the opt-in `rls_visibility: view_definition`. ² Declared files only, read in a sandboxed process.
 
-The best level needs the prerequisites of each engine (for example pgaudit with `pgaudit.log_rows = on` for PostgreSQL Full): see the [capability matrix](docs/08-engine-capabilities.md#matrix). End-of-life engine versions are not supported and are refused at connection.
+📖 **Click an engine for its details, or see the [full capability matrix](docs/08-engine-capabilities.md#matrix)**: audit sources, prerequisites and limits. Each target shows the level it really reaches in the console.
 
 <details>
-<summary><b>Prerequisites and notes per engine</b></summary>
+<summary><b>Audit sources, prerequisites and notes per engine</b></summary>
 
-- **PostgreSQL**: 14+ (older servers refused). Full with pgaudit and `pgaudit.log_rows = on`, Partial without it, Limited with `pg_stat_statements` only. pgaudit `jsonlog` needs 15+, `csvlog` on 14.
-- **MySQL / MariaDB / Percona**: MySQL 8.0+, MariaDB 10.11+ (older servers refused). Never Full. Privileges held through roles are evaluated (MySQL 8.0.19+); MariaDB `PUBLIC` grants are checked.
-- **MongoDB**: 5.0+, SCRAM-SHA-256, one declared host. Community has no audit log, so only slow operations are seen. MongoDB Enterprise: recorded log samples only.
-- **OpenLDAP**: Full only when reads and failed operations are proven logged for every naming context; Partial or Limited otherwise.
+- **PostgreSQL**: 14+ (older servers refused). Audit from the pgaudit log or `pg_stat_statements`. Full with pgaudit and `pgaudit.log_rows = on`, Partial without it, Limited with `pg_stat_statements` only. pgaudit `jsonlog` needs 15+, `csvlog` on 14.
+- **MySQL / MariaDB / Percona**: MySQL 8.0+, MariaDB 10.11+ (older servers refused). Audit from `performance_schema`, the MariaDB `server_audit` log or the Percona `audit_log` JSON log. Never Full. Privileges held through roles are evaluated (MySQL 8.0.19+); MariaDB `PUBLIC` grants are checked.
+- **MongoDB**: 5.0+, SCRAM-SHA-256, one declared host. Audit from the server log or the profiler, or the `auditLog` JSON file (Enterprise, Percona). Community has no audit log, so only slow operations are seen. MongoDB Enterprise: recorded log samples only.
+- **OpenLDAP**: Audit from `slapo-accesslog`. Full only when reads and failed operations are proven logged for every naming context; Partial or Limited otherwise.
 - **Apereo CAS**: local files only (JSON service registry and audit log), no network connection to CAS. Ticket ids are never sampled. CAS stores kept in another supported engine are read under the CAS store guard (ticket registries: counts only).
-- **Redis / Valkey**: mostly a Discovery engine, fast reads leave no record. Key names are reported as normalized key patterns. Redis 6.2.7+ and Valkey 7.2+; ACL user with an explicit allow-list checked by `ACL DRYRUN`. One declared node, no Cluster or Sentinel topology following.
+- **Redis / Valkey**: mostly a Discovery engine, fast reads leave no record. Audit from `SLOWLOG`, `COMMANDLOG` (Valkey) and `ACL LOG`. Key names are reported as normalized key patterns. Redis 6.2.7+ and Valkey 7.2+; ACL user with an explicit allow-list checked by `ACL DRYRUN`. One declared node, no Cluster or Sentinel topology following.
 - **Microsoft SQL Server**: SQL logins only, over verified TLS (TDS 8.0 strict or mandatory encryption) with a server certificate naming the host. Accounts holding `sysadmin`, `db_owner`, `CONTROL SERVER` or another refused right are refused; Azure SQL is refused. SQL Server Audit on 2022 / 2025 (no row counts), Extended Events on every version (the only source on 2019), whose grant exposes every statement text on the server.
 - **SQLite**: one declared file per target, no directory, glob or search; the path is never sent. Needs a Linux kernel with Landlock, and a file system mounted read-only for the agent. Rollback-journal files only with `sqlite.rollback_mode: read`. `TEXT` and `INTEGER` values only.
 - **Firebird**: 4.0 and 5.0 (3.0 and 6.0 refused). Loopback connections only, `Srp256` with ChaCha wire encryption required, a dedicated account with `SELECT` grants. Audit needs the trace log read locally with `max_log_size = 0` and the readers check passed (the agent on the host, or the host's identity files mounted read-only into its container). Failed logins are not audited. After an agent restart without a usable checkpoint, or a kill, the agent's own reads can be reported under its account: never exclude that account from "every read" policies. Setup: [user guide](docs/10-user-guide.md#firebird-targets).
@@ -109,21 +109,26 @@ make help
 Details: [architecture](docs/02-architecture.md) · [security](docs/05-security.md) · [protocol](docs/09-agent-protocol.md). Installation and use: [user guide](docs/10-user-guide.md).
 
 ## Editions
-DataBastion follows an open-core model ([ADR-0005](docs/adr/0005-open-core-license.md)). **Everything available today is the Community Edition, in this repository, under Apache 2.0.** There is no commercial version yet: the Enterprise column shows the planned scope, which may change.
+**Only the Community Edition exists today**: everything in this repository, free, under Apache 2.0.
+
+> [!NOTE]
+> The commercial Enterprise Edition is **not implemented yet** and cannot be bought. Its column shows what is planned, and may change.
 
 | | Community | Enterprise |
-|:--|:--:|:--:|
-| Availability | ✅ **Available** | 🗓️ **Planned**, not available yet |
-| License | Apache 2.0 | Commercial |
-| Discovery + Audit, every connector | ✅ | included |
-| Policies, incidents, email / webhook alerting | ✅ | included |
-| Local accounts and OpenID Connect single sign-on, console audit log | ✅ | included |
-| Recommended actions and response hooks ([ADR-0040](docs/adr/0040-prevention-mode-scope.md)) | 🗓️ planned | included |
-| Multi-tenancy, fine-grained RBAC, SAML / SCIM | — | 🗓️ planned |
-| Blocking Prevention mode, SIEM export, compliance reports | — | 🗓️ planned |
-| Support & SLA | GitHub issues, best effort | 🗓️ planned |
+|:--|:-:|:-:|
+| **Status** | ✅ **Available** | 🚧 **Not implemented yet** |
+| **License** | Apache 2.0 | Commercial |
+| Discovery and Audit, every engine | ✅ | 🚧 |
+| Policies, incidents, email / webhook alerts | ✅ | 🚧 |
+| Local accounts, OpenID Connect, console audit log | ✅ | 🚧 |
+| Recommended actions and response hooks | 🚧 | 🚧 |
+| Multi-tenancy, fine-grained RBAC, SAML / SCIM | – | 🚧 |
+| Blocking Prevention, SIEM export, compliance reports | – | 🚧 |
+| Support with SLA | – | 🚧 |
 
-Baseline security (TLS, data minimization, single sign-on, the console audit log) always stays in Community, and no Community feature is ever moved to Enterprise. Details: [docs/EDITIONS.md](docs/EDITIONS.md).
+✅ available · 🚧 planned, not implemented yet · – not in this edition
+
+Baseline security always stays in Community, and no Community feature is ever moved to Enterprise: [docs/EDITIONS.md](docs/EDITIONS.md).
 
 ## Contributing
 Contributions are welcome: see [CONTRIBUTING.md](CONTRIBUTING.md). PRs target the `dev` branch; run `make check` before opening one.
