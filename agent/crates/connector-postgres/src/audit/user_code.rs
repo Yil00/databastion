@@ -598,6 +598,22 @@ mod tests {
         user_code(code, cut, view, excluded) != Verdict::BuiltIn
     }
 
+    /// Review of 0.10.1, M1: on a server whose `pg_catalog` lacks a function
+    /// a later minor added, the collision probe cannot see a user function
+    /// of that name. Its unqualified call is user code, not built in.
+    #[test]
+    fn a_user_function_named_after_a_later_builtin_is_user_code() {
+        let code =
+            pg_scan("SELECT binary_upgrade_set_next_attribute_versions() FROM pg_class LIMIT 1")
+                .unwrap()
+                .code();
+        let empty = ProbeNames::default();
+        for (version, reported) in [(160_015, true), (160_016, false), (180_006, true)] {
+            let view = View::Known(&empty, builtins::for_server(version));
+            assert_eq!(uc(Some(&code), false, &view, &none), reported, "{version}");
+        }
+    }
+
     /// The verdict on `text` with a probe of `rows` on PostgreSQL 16.
     fn star(text: &str, rows: &[(&str, &str)]) -> bool {
         let mut u = UserCode::default();

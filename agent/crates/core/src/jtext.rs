@@ -11,8 +11,8 @@
 //! `Vec<u8>` that is reused, grown (leaving freed copies behind) and dropped
 //! without being wiped, and that no caller can reach. A parser built on
 //! this module therefore never lets `serde_json` deserialize a kept string:
-//! every kept key and value is taken as a [`RawValue`], which borrows the
-//! raw JSON text from the caller's buffer (`serde_json` only *skips* it,
+//! every kept key and value is taken as a [`RawValue`] or a [`Member`], which
+//! borrow the raw JSON text from the caller's buffer (`serde_json` only *skips* it,
 //! without copying a byte of it: its skip path validates the escapes in
 //! place), and is unescaped here into a [`Zeroizing`] buffer allocated once
 //! at its final capacity, so it never reallocates either.
@@ -49,8 +49,8 @@ pub struct Invalid;
 /// Reads a raw value: a string is unescaped and cut to `max` bytes (the
 /// whole string is still validated), an integer is parsed, anything else is
 /// [`Scalar::Other`].
-pub fn scalar(raw: &RawValue, max: usize) -> Result<Scalar, Invalid> {
-    let text = raw.get();
+pub fn scalar(raw: &(impl RawText + ?Sized), max: usize) -> Result<Scalar, Invalid> {
+    let text = raw.raw_text();
     match text.as_bytes().first() {
         Some(b'"') => unescape(text, max).map(Scalar::Str),
         Some(b'-' | b'0'..=b'9') => Ok(text.parse::<i64>().map_or(Scalar::Other, Scalar::Int)),
@@ -59,7 +59,10 @@ pub fn scalar(raw: &RawValue, max: usize) -> Result<Scalar, Invalid> {
 }
 
 /// The string of a raw value, or `None` for any other JSON type.
-pub fn string(raw: &RawValue, max: usize) -> Result<Option<Zeroizing<String>>, Invalid> {
+pub fn string(
+    raw: &(impl RawText + ?Sized),
+    max: usize,
+) -> Result<Option<Zeroizing<String>>, Invalid> {
     Ok(match scalar(raw, max)? {
         Scalar::Str(s) => Some(s),
         Scalar::Int(_) | Scalar::Other => None,
@@ -140,8 +143,8 @@ pub fn unescape(literal: &str, max: usize) -> Result<Zeroizing<String>, Invalid>
 /// digits (no sign, fraction nor exponent: those are floats or negative
 /// for `serde_json`), and within range. `None` for anything else.
 #[must_use]
-pub fn unsigned(raw: &RawValue) -> Option<u64> {
-    let text = raw.get();
+pub fn unsigned(raw: &(impl RawText + ?Sized)) -> Option<u64> {
+    let text = raw.raw_text();
     if text.is_empty() || !text.bytes().all(|b| b.is_ascii_digit()) {
         return None;
     }
@@ -150,8 +153,102 @@ pub fn unsigned(raw: &RawValue) -> Option<u64> {
 
 /// Whether a raw value is JSON `null`.
 #[must_use]
-pub fn is_null(raw: &RawValue) -> bool {
-    raw.get() == "null"
+pub fn is_null(raw: &(impl RawText + ?Sized)) -> bool {
+    raw.raw_text() == "null"
+}
+
+/// A JSON value [`object`] kept, as its raw text borrowed from the input.
+///
+/// Not a [`RawValue`]: `serde_json` 1.0.157 refuses to take as one any text
+/// in which an object, at any depth, starts with its own private key
+/// (`$serde_json::private::RawValue`). Object keys can be chosen by a
+/// database client (MySQL connection attributes), which could then have its
+/// own audit record dropped.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Member<'a>(&'a str);
+
+impl<'a> Member<'a> {
+    /// The raw JSON text of the value.
+    #[must_use]
+    pub fn get(self) -> &'a str {
+        self.0
+    }
+}
+
+/// The raw text of one JSON value that was already validated.
+pub trait RawText {
+    /// The JSON text, without surrounding white space.
+    fn raw_text(&self) -> &str;
+}
+
+impl RawText for RawValue {
+    fn raw_text(&self) -> &str {
+        self.get()
+    }
+}
+
+impl RawText for Box<RawValue> {
+    fn raw_text(&self) -> &str {
+        self.get()
+    }
+}
+
+impl RawText for Member<'_> {
+    fn raw_text(&self) -> &str {
+        self.0
+    }
+}
+
+/// White space between JSON tokens.
+const WS: [char; 4] = [' ', '\t', '\n', '\r'];
+
+/// The length of the string literal `text` starts with, quotes included.
+fn string_len(text: &str) -> Option<usize> {
+    let mut escaped = false;
+    for (i, b) in text.bytes().enumerate().skip(1) {
+        match b {
+            _ if escaped => escaped = false,
+            b'\\' => escaped = true,
+            b'"' => return Some(i + 1),
+            _ => {}
+        }
+    }
+    None
+}
+
+/// Splits valid JSON text after the value it starts with. Not recursive:
+/// the nesting of the input costs no stack.
+fn split_value(text: &str) -> Option<(&str, &str)> {
+    let end = match text.as_bytes().first()? {
+        b'"' => string_len(text)?,
+        b'{' | b'[' => {
+            let mut depth = 0usize;
+            let mut at = 0usize;
+            loop {
+                let step = match text.as_bytes().get(at)? {
+                    b'"' => string_len(text.get(at..)?)?,
+                    b'{' | b'[' => {
+                        depth += 1;
+                        1
+                    }
+                    b'}' | b']' => {
+                        depth = depth.checked_sub(1)?;
+                        1
+                    }
+                    _ => 1,
+                };
+                at += step;
+                if depth == 0 {
+                    break at;
+                }
+            }
+        }
+        _ => text
+            .bytes()
+            .position(|b| matches!(b, b',' | b'}' | b']' | b' ' | b'\t' | b'\n' | b'\r'))
+            .unwrap_or(text.len()),
+    };
+    Some((text.get(..end)?, text.get(end..)?))
 }
 
 /// The values of `keys` in one JSON object, borrowed from `json` (one JSON
@@ -159,64 +256,106 @@ pub fn is_null(raw: &RawValue) -> bool {
 /// object, `Err` when it is not valid JSON or a key does not unescape.
 /// Keys are compared after unescaping (`"a\u0062"` is `ab`); a repeated
 /// key keeps its last value, as `serde_json::Value` does. Every other value
-/// is skipped (borrowed, never copied nor unescaped).
+/// is skipped (borrowed, never copied nor unescaped), whatever its keys.
 ///
 /// # Errors
 /// [`Invalid`]: not JSON, or an invalid escape in a key.
 pub fn object<'a, const N: usize>(
     json: &'a str,
     keys: &[&str; N],
-) -> Result<Option<[Option<&'a RawValue>; N]>, Invalid> {
-    let raw: &'a RawValue = serde_json::from_str(json).map_err(|_| Invalid)?;
-    let text = raw.get();
-    if !text.starts_with('{') {
+) -> Result<Option<[Option<Member<'a>>; N]>, Invalid> {
+    // `serde_json` validates the whole text without unescaping nor copying
+    // a string; the walk below then only splits text known to be valid.
+    serde_json::from_str::<serde::de::IgnoredAny>(json).map_err(|_| Invalid)?;
+    let Some(mut rest) = json.trim_matches(WS).strip_prefix('{') else {
         return Ok(None);
-    }
-    let mut de = serde_json::Deserializer::from_str(text);
-    let fields =
-        serde::Deserializer::deserialize_map(&mut de, Fields { keys }).map_err(|_| Invalid)?;
-    Ok(Some(fields))
-}
-
-/// Reads an object's kept values (see [`object`]).
-struct Fields<'k, const N: usize> {
-    keys: &'k [&'k str; N],
-}
-
-impl<'de, const N: usize> serde::de::Visitor<'de> for Fields<'_, N> {
-    type Value = [Option<&'de RawValue>; N];
-
-    fn expecting(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str("an object")
-    }
-
-    fn visit_map<A: serde::de::MapAccess<'de>>(self, mut map: A) -> Result<Self::Value, A::Error> {
-        let mut out = [None; N];
-        // A longer key cannot match: it is validated but not kept. The cut
-        // keeps a whole character past the longest kept key (a character
-        // is at most 4 bytes), so a longer key is always cut to more bytes
-        // than any kept key and never to one of them (`useré` is not cut
-        // back to `user`).
-        let max = self.keys.iter().map(|k| k.len()).max().unwrap_or(0) + 4;
-        while let Some(k) = map.next_key::<&'de RawValue>()? {
-            let v = map.next_value::<&'de RawValue>()?;
-            let name = unescape(k.get(), max)
-                .map_err(|_| <A::Error as serde::de::Error>::custom("invalid key"))?;
-            if let Some(slot) = self
-                .keys
-                .iter()
-                .position(|w| *w == name.as_str())
-                .and_then(|i| out.get_mut(i))
-            {
-                *slot = Some(v);
-            }
+    };
+    let mut out = [None; N];
+    // A longer key cannot match: it is validated but not kept. The cut
+    // keeps a whole character past the longest kept key (a character
+    // is at most 4 bytes), so a longer key is always cut to more bytes
+    // than any kept key and never to one of them (`useré` is not cut
+    // back to `user`).
+    let max = keys.iter().map(|k| k.len()).max().unwrap_or(0) + 4;
+    loop {
+        rest = rest.trim_start_matches(WS);
+        if rest.starts_with('}') {
+            return Ok(Some(out));
         }
-        Ok(out)
+        let (key, after) = split_value(rest).ok_or(Invalid)?;
+        let after = after.trim_start_matches(WS);
+        let after = after.strip_prefix(':').ok_or(Invalid)?;
+        let (value, after) = split_value(after.trim_start_matches(WS)).ok_or(Invalid)?;
+        let name = unescape(key, max)?;
+        if let Some(slot) = keys
+            .iter()
+            .position(|w| *w == name.as_str())
+            .and_then(|i| out.get_mut(i))
+        {
+            *slot = Some(Member(value));
+        }
+        let after = after.trim_start_matches(WS);
+        rest = after.strip_prefix(',').unwrap_or(after);
     }
 }
 
 #[cfg(test)]
 mod tests {
+    /// The value `object` splits out is what `serde_json` reads there.
+    #[test]
+    fn objects_are_split_like_serde_json() {
+        for json in [
+            r#"{}"#,
+            r#" { "a" : 1 , "b" : [ 1 , { "a" : "}" } ] } "#,
+            r#"{"a":"\"}{,:\\","b":{"a":{"b":[[],{}]}}}"#,
+            r#"{"b":-1.5e3,"a":null}"#,
+            r#"{"a":true,"a":false,"\u0062":"é😀"}"#,
+            r#"{"x":{"$serde_json::private::RawValue":"1"},"a":[{"$serde_json::private::RawValue":0}],"b":2}"#,
+            "{\n\t\"a\"\r\n:\t\"\u{e9}\"\n}",
+        ] {
+            let ours = object(json, &["a", "b"]).unwrap().unwrap();
+            let theirs: std::collections::BTreeMap<String, serde_json::Value> =
+                match serde_json::from_str(json) {
+                    Ok(m) => m,
+                    // Its own private key, which it refuses: checked below.
+                    Err(_) => {
+                        assert_eq!(ours[1].unwrap().get(), "2", "{json}");
+                        continue;
+                    }
+                };
+            for (k, v) in ["a", "b"].iter().zip(ours) {
+                let v = v.map(|v| serde_json::from_str::<serde_json::Value>(v.get()).unwrap());
+                assert_eq!(v.as_ref(), theirs.get(*k), "{json}");
+            }
+        }
+        for not_an_object in ["1", "[]", "\"{}\"", "null"] {
+            assert_eq!(object(not_an_object, &["a"]), Ok(None));
+        }
+        for bad in [
+            "",
+            "{",
+            "{\"a\"}",
+            "{\"a\":1,}",
+            "{} {}",
+            "{\"a\":1",
+            "{\"\\ud800\":1}",
+        ] {
+            assert_eq!(object(bad, &["a"]), Err(Invalid), "{bad}");
+        }
+    }
+
+    /// Deep nesting costs no stack.
+    #[test]
+    fn deep_nesting_is_split() {
+        let json = format!(
+            "{{\"a\":{}1{},\"b\":2}}",
+            "[".repeat(200_000),
+            "]".repeat(200_000)
+        );
+        let [b] = object(&json, &["b"]).unwrap().unwrap();
+        assert_eq!(b.unwrap().get(), "2");
+    }
+
     use super::*;
 
     fn raw(json: &str) -> Box<RawValue> {
