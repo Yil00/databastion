@@ -688,6 +688,8 @@ describe.skipIf(!hasDb)("POST /events (PostgreSQL)", () => {
     }
 
     it("purges evaluated events past the retention bound, in chunks; never below 7 days; never unevaluated ones", async () => {
+      // The other tests' events have fixed dates, past the bound one day: out of the counts below.
+      await purgeAccessEvents(getDb(), { retentionDays: 90 });
       const auth = await agentWithTargets();
       expect((await post(auth, batch(Array.from({ length: 7 }, () => PG_DUMP)))).status).toBe(202);
       // The 7th event is old but not evaluated yet: kept.
