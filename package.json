@@ -11,10 +11,10 @@
   },
   "devDependencies": {
     "@release-it/conventional-changelog": "12.0.2",
-    "release-it": "21.1.1"
+    "release-it": "21.1.2"
   },
   "overrides": {
-    "basic-ftp": "6.2.1",
+    "basic-ftp": "6.2.8",
     "undici": "7.30.1"
   },
   "engines": {
