@@ -82,7 +82,7 @@ The console and agent images are published to GHCR by [publish.yml](.github/work
 
 1. Resolve the digest of the tag (a tag can be moved in a registry; a digest cannot):
    ```bash
-   VERSION=0.10.0
+   VERSION=0.10.1
    IMAGE=ghcr.io/yil00/databastion-agent
    docker buildx imagetools inspect "$IMAGE:$VERSION" --format '{{json .Manifest}}' | jq -r .digest
    # or: crane digest "$IMAGE:$VERSION"
