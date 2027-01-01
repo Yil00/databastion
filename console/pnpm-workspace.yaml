@@ -9,6 +9,10 @@ onlyBuiltDependencies:
 # not allowed in the Apache-2.0 console image (I7, ADR-0005).
 ignoredOptionalDependencies:
   - sharp
+# The same for the binaries of next's other image optimizer (experimental.imgOptSafeMode, off): they
+# link MPL-2.0 and IJG code, not in the license allow-list, and declare MIT only, so the license gate
+# does not see them. next loads the package only when that option is on.
+  - '@next/safe-image-optimization-*'
 # drizzle-kit 0.31 (dev only) pulls esbuild 0.18 through the deprecated @esbuild-kit/core-utils;
 # esbuild < 0.25 has a dev-server advisory (GHSA-67mh-4wv8-2f99). Force a fixed version there.
 overrides:
@@ -16,3 +20,6 @@ overrides:
 # postcss (through next) pulls source-map-js < 1.2.2, which has an event-loop denial-of-service
 # advisory on crafted indexed source maps (GHSA-68fv-2mgg-jv7q). Force a fixed version.
   'source-map-js': ^1.2.2
+# openapi-typescript (dev only) pins js-yaml 4.3.2 through @redocly/openapi-core, which has a
+# resource-consumption advisory (js-yaml < 4.3.3). Force a fixed version there.
+  '@redocly/openapi-core>js-yaml': ^4.3.3

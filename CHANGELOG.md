@@ -7,6 +7,18 @@ The project follows [semantic versioning](https://semver.org/).
 
 ## Unreleased
 
+### ⚠️ Upgrade notes
+- **Console: pg-boss schema 46 to 49.** At its first start, the new worker upgrades pg-boss's own tables (two nullable columns, and one index on `pgboss.job` built in the background) as the runtime role, with no new grant; this is not a console migration. Back up the console database first.
+  - **Start the new worker before the new web replicas, or together with them.** A web process that starts against the other schema version cannot send jobs: it logs a warning, and the worker's one-minute schedule does the work, so incidents and alerts can be up to about a minute late, and the on-demand exception inventory answers `503`. A new web process recovers once the new worker has started.
+  - **After a downgrade**, the older worker runs on schema 49, but an older web process stays in that degraded state until it is upgraded again.
+
+### 🔒 Security
+- **Console: Next.js 16.5.3**, for seven moderate advisories fixed in 16.4.5. The console does not use the features they concern (`use cache`, Cache Components, the Edge runtime, image optimization, forwarded responses): our review found no released console exposed to them.
+- Development and release tooling only, not shipped: `vite` 8.4.4, `cross-spawn`, `js-yaml`, `minimatch` and `semver` in the console; `release-it` 21.1.2 and `basic-ftp` 6.2.8 (#464).
+
+### 🔧 Maintenance
+- Console dependencies: pg-boss 12.43.0, `jose` 6.3.1. The image-optimization binaries that Next.js 16.5 adds (MPL-2.0 and IJG code) are left out of the image, like `sharp`.
+
 ## [0.10.1](https://github.com/Yil00/databastion/compare/0.10.0...0.10.1) (2026-12-31)
 
 A maintenance release after 0.10.0, mainly for the agent's dependencies. No migration, protocol, configuration or grant change. Upgrade the agents; the console has no functional change and carries the same version number. A 0.10.x console accepts this agent.
